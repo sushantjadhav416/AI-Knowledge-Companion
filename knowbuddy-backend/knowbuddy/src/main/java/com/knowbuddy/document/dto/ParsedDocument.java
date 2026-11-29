@@ -5,6 +5,8 @@ import lombok.Data;
 
 import java.util.List;
 
+import com.knowbuddy.document.tabular.TableData;
+
 /**
  * Internal DTO — carries raw extracted text and per-page content
  * from the parser layer to the RAG ingestion pipeline.
@@ -24,6 +26,21 @@ public class ParsedDocument {
 
     /** Original file name — passed through for metadata */
     private String fileName;
+    
+    @Builder.Default
+    private List<TableData> tables = List.of();
+
+    public boolean isTabular() {
+        return tables != null && !tables.isEmpty();
+    }
+
+	public List<TableData> getTables() {
+		return tables;
+	}
+
+	public void setTables(List<TableData> tables) {
+		this.tables = tables;
+	}
 
 	public String getFullText() {
 		return fullText;

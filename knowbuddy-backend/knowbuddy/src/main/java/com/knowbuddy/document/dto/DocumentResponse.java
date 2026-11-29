@@ -12,16 +12,19 @@ import java.util.UUID;
 @Data
 @Builder
 public class DocumentResponse {
-    private UUID id;
+	private UUID id;
     private String originalName;
     private FileType fileType;
     private Long fileSizeBytes;
     private DocumentStatus status;
     private Integer chunkCount;
+    /** Why processing failed, or a note such as "only the first 50,000 rows were indexed". */
+    private String statusMessage;
     private String summary;
     private List<String> tags;
     private Instant createdAt;
     private Instant updatedAt;
+    
 	public UUID getId() {
 		return id;
 	}
@@ -81,6 +84,12 @@ public class DocumentResponse {
 	}
 	public void setUpdatedAt(Instant updatedAt) {
 		this.updatedAt = updatedAt;
+	}
+	public String getStatusMessage() {
+		return statusMessage;
+	}
+	public void setStatusMessage(String statusMessage) {
+		this.statusMessage = statusMessage;
 	}
     
     

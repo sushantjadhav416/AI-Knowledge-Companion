@@ -3,7 +3,6 @@ package com.knowbuddy.document.controller;
 import com.knowbuddy.common.dto.ApiResponse;
 import com.knowbuddy.document.dto.DocumentResponse;
 import com.knowbuddy.document.dto.DocumentUploadResponse;
-import com.knowbuddy.document.model.Document;
 import com.knowbuddy.document.model.DocumentStatus;
 import com.knowbuddy.document.service.DocumentService;
 import com.knowbuddy.document.service.StorageService;
@@ -43,10 +42,8 @@ public class DocumentController {
     @PostMapping(value = "/upload", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<ApiResponse<DocumentUploadResponse>> upload(
             @RequestParam("file") MultipartFile file) {
-//        log.info("Upload request: name={}, size={} bytes, type={}",
-//                file.getOriginalFilename(), file.getSize(), file.getContentType());
-    	System.out.println("Upload request: name={}, size={} bytes, type={}"+
-                file.getOriginalFilename()+ file.getSize()+ file.getContentType());
+       // log.info("Upload request: name={}, size={} bytes, type={}",file.getOriginalFilename(), file.getSize(), file.getContentType());
+    	System.out.println("Upload request: name={}, size={} bytes, type={}"+file.getOriginalFilename()+ file.getSize()+file.getContentType());
         DocumentUploadResponse response = documentService.uploadDocument(file);
         return ResponseEntity.accepted()
                 .body(ApiResponse.ok("Document upload started", response));
@@ -87,6 +84,9 @@ public class DocumentController {
             case PDF  -> "application/pdf";
             case DOCX -> "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
             case TXT, MD -> "text/plain";
+            case CSV  -> "text/csv";
+            case XLSX -> "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+            case XLS  -> "application/vnd.ms-excel";
             default   -> "application/octet-stream";
         };
 

@@ -26,6 +26,12 @@ public class SearchResult {
 
     /** Chunk index within source document */
     private String chunkIndex;
+    
+    /** TEXT, TABLE_ROWS or TABLE_PROFILE */
+    private String sourceType;
+    private String sheetName;
+    private Long rowStart;
+    private Long rowEnd;
 
 	public String getChunkText() {
 		return chunkText;
@@ -74,5 +80,38 @@ public class SearchResult {
 	public void setChunkIndex(String chunkIndex) {
 		this.chunkIndex = chunkIndex;
 	}
+
+	public String getSourceType() {
+		return sourceType;
+	}
+
+	public void setSourceType(String sourceType) {
+		this.sourceType = sourceType;
+	}
+
+	public String getSheetName() {
+		return sheetName;
+	}
+
+	public void setSheetName(String sheetName) {
+		this.sheetName = sheetName;
+	}
+
+	public Long getRowStart() {
+		return rowStart;
+	}
+
+	public void setRowStart(Long rowStart) {
+		this.rowStart = rowStart;
+	}
+
+	public Long getRowEnd() {
+		return rowEnd;
+	}
+
+	public void setRowEnd(Long rowEnd) {
+		this.rowEnd = rowEnd;
+	}
     
+	
 }

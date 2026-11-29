@@ -29,20 +29,24 @@ import java.util.stream.Collectors;
 @Service
 @RequiredArgsConstructor
 public class DocumentService {
+	
+	private static final long MAX_FILE_BYTES = 50L * 1024 * 1024;
 
     private final DocumentRepository documentRepository;
     private final DocumentChunkRepository chunkRepository;
     private final StorageService storageService;
     private final DocumentParserFactory parserFactory;
     private final IngestionPipeline ingestionPipeline;
+    private final DocumentProcessingService processingService;
     
-    public DocumentService(DocumentRepository documentRepository,DocumentChunkRepository chunkRepository,IngestionPipeline ingestionPipeline,StorageService storageService,DocumentParserFactory parserFactory)
+    public DocumentService(DocumentRepository documentRepository,DocumentChunkRepository chunkRepository,IngestionPipeline ingestionPipeline,StorageService storageService,DocumentParserFactory parserFactory,DocumentProcessingService processingService)
 	{
 		this.documentRepository = documentRepository;
 		this.chunkRepository = chunkRepository;
 		this.ingestionPipeline = ingestionPipeline;
 		this.storageService = storageService;
 		this.parserFactory = parserFactory;
+		this.processingService = processingService;
 	}
 
     private static final List<String> ALLOWED_TYPES = List.of(
@@ -67,23 +71,47 @@ public class DocumentService {
      *
      * This guarantees the documents row is committed before document_chunks insert.
      */
+     // ── Upload ────────────────────────────────────────────────────────────────
+
+    /**
+     * Stores the file, records it (committed immediately: this method is deliberately not
+     * @Transactional), then hands off to the async worker and returns. The HTTP request does
+     * not wait for parsing or embedding; the client polls /status.
+     */
     public DocumentUploadResponse uploadDocument(MultipartFile file) {
         validateFile(file);
+        FileType fileType = FileType.fromFilename(file.getOriginalFilename());
+        UUID documentId = null;
 
-        FileType fileType = FileType.fromMultipartFile(file);
-        UUID documentId = UUID.randomUUID();
-
-        // Step 1: Save document record in its OWN transaction — commits immediately
-        Document document = saveDocumentRecord(documentId, file, fileType);
-
-        // Step 2: Upload raw file to S3/local storage
         String storageKey = storageService.upload(file, documentId);
-        updateStorageKey(documentId, storageKey);
+        try {
+        	Document document = new Document();
+            
+            document.setId(documentId);
+            document.setOriginalName(file.getOriginalFilename());
+            document.setStorageKey("");
+            document.setFileType(fileType);
+            document.setFileSizeBytes(file.getSize());
+            document.setStatus(DocumentStatus.UPLOADING);
+            Document saved = documentRepository.save(document);
+            documentId = saved.getId();
+            
+//            documentRepository.save(Document.builder()
+//                    .id(documentId)
+//                    .originalName(file.getOriginalFilename())
+//                    .storageKey(storageKey)
+//                    .fileType(fileType)
+//                    .fileSizeBytes(file.getSize())
+//                    .status(DocumentStatus.UPLOADING)
+//                    .build());
+        } catch (RuntimeException e) {
+            storageService.delete(storageKey); // don't leave an orphaned file behind
+            throw e;
+        }
 
-        // Step 3: Fire async ingestion AFTER both commits above
-        processAsync(document, file, fileType);
-
-        //log.info("Document upload initiated: id={}, name={}", documentId, file.getOriginalFilename());
+        processingService.process(documentId,storageKey); // @Async via the Spring proxy: returns immediately
+       // log.info("Upload accepted: id={}, name={}, type={}", documentId, file.getOriginalFilename(), fileType);
+        System.out.println("Upload accepted: id={}, name={}, type={}"+documentId + file.getOriginalFilename() + fileType);
         
         DocumentUploadResponse documentUploadResponse = new DocumentUploadResponse();
         documentUploadResponse.setDocumentId(documentId);
@@ -92,10 +120,7 @@ public class DocumentService {
         documentUploadResponse.setFileSizeBytes(file.getSize());
         documentUploadResponse.setStatus(DocumentStatus.UPLOADING);
         documentUploadResponse.setMessage("Document uploaded. Processing started — poll /api/documents/{id}/status for updates.");
-        
-        
-        System.out.println("Document uploaded. Processing started — poll /api/documents/{id}/status for updates. !!"); 
-       
+
         return documentUploadResponse;
 //        return DocumentUploadResponse.builder()
 //                .documentId(documentId)
@@ -108,79 +133,11 @@ public class DocumentService {
 //                .build();
     }
 
-    /**
-     * Saves the initial document record in a REQUIRES_NEW transaction.
-     * This ensures it commits to PostgreSQL immediately, before ingestion starts.
-     */
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public Document saveDocumentRecord(UUID documentId, MultipartFile file, FileType fileType) {
-        Document document = new Document();
-        
-        document.setId(documentId);
-        document.setOriginalName(file.getOriginalFilename());
-        document.setStorageKey("");
-        document.setFileType(fileType);
-        document.setFileSizeBytes(file.getSize());
-        document.setStatus(DocumentStatus.UPLOADING);
-        Document saved = documentRepository.save(document);
-        //log.debug("Document record saved and committed: id={}", documentId);
-        return saved;
-    }
-
-    /**
-     * Updates the storage key after S3/local upload in a REQUIRES_NEW transaction.
-     */
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public void updateStorageKey(UUID documentId, String storageKey) {
-        documentRepository.findById(documentId).ifPresent(doc -> {
-            doc.setStorageKey(storageKey);
-            documentRepository.save(doc);
-        });
-    }
-
-    // ── Async ingestion ───────────────────────────────────────────────────────
-
-    /**
-     * Runs in a background thread AFTER the document record has been committed.
-     * Has its own transaction via IngestionPipeline.
-     *
-     * FIX: Takes documentId (not Document entity) to force a fresh DB lookup
-     * from the committed row — avoids stale entity / detached entity issues.
-     */
-    @Async("ingestionExecutor")
-    public void processAsync(Document document, MultipartFile file, FileType fileType) {
-       // log.info("Starting async ingestion for document id={}", documentId);
-         System.out.println("Starting async ingestion for document id= "+ document.getOriginalName());
-        try {
-            // Fresh lookup from committed DB row
-//            Document document = documentRepository.findById(documentId)
-//                    .orElseThrow(() -> new RuntimeException("Document not found: " + documentId));
-
-            ParsedDocument parsed = parserFactory.getParser(fileType).parse(file, fileType);
-            ingestionPipeline.ingest(document, parsed);
-
-        } catch (Exception e) {
-          //  log.error("Async ingestion failed for document id={}", documentId, e);
-        	System.out.println("Async ingestion failed for document :"+e.getMessage());
-            // Mark as FAILED in its own transactios
-            markFailed(document);
-        }
-    }
-
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public void markFailed(Document document) {
-//        documentRepository.findById(document.get).ifPresent(doc -> {
-            document.markFailed();
-            documentRepository.save(document);
-//        });
-    }
-
     // ── Queries ───────────────────────────────────────────────────────────────
 
     public DocumentResponse getDocument(UUID id) {
-        Document doc = documentRepository.findById(id)
-                .orElseThrow(() -> new DocumentNotFoundException(id.toString()));
-        return toResponse(doc);
+        return toResponse(documentRepository.findById(id)
+                .orElseThrow(() -> new DocumentNotFoundException(id.toString())));
     }
 
     public String getStorageKey(UUID id) {
@@ -210,20 +167,16 @@ public class DocumentService {
     public void deleteDocument(UUID id) {
         Document doc = documentRepository.findById(id)
                 .orElseThrow(() -> new DocumentNotFoundException(id.toString()));
-
         storageService.delete(doc.getStorageKey());
         chunkRepository.deleteByDocumentId(id);
         documentRepository.delete(doc);
-
-        //log.info("Document deleted: id={}, name={}", id, doc.getOriginalName());
-        System.out.println("Document deleted: id= "+id+", name= "+ doc.getOriginalName());
-        
+       // log.info("Document deleted: id={}, name={}", id, doc.getOriginalName());
     }
 
-    // ── Mapping ───────────────────────────────────────────────────────────────
+    // ── Mapping / validation ──────────────────────────────────────────────────
 
     private DocumentResponse toResponse(Document doc) {
-        DocumentResponse documentResponse = new DocumentResponse();
+    	DocumentResponse documentResponse = new DocumentResponse();
     	
     	documentResponse.setId(doc.getId());
     	documentResponse.setOriginalName(doc.getOriginalName());
@@ -237,34 +190,16 @@ public class DocumentService {
     	documentResponse.setUpdatedAt(doc.getUpdatedAt());
     	
     	return documentResponse;
-//        return DocumentResponse.builder()
-//                .id(doc.getId())
-//                .originalName(doc.getOriginalName())
-//                .fileType(doc.getFileType())
-//                .fileSizeBytes(doc.getFileSizeBytes())
-//                .status(doc.getStatus())
-//                .chunkCount(doc.getChunkCount())
-//                .summary(doc.getSummary())
-//                .tags(doc.getTags() != null ? Arrays.asList(doc.getTags()) : List.of())
-//                .createdAt(doc.getCreatedAt())
-//                .updatedAt(doc.getUpdatedAt())
-//                .build();
     }
 
-    // ── Validation ────────────────────────────────────────────────────────────
-
+    /** The extension decides the type (browsers report unreliable content types for csv/md). */
     private void validateFile(MultipartFile file) {
         if (file == null || file.isEmpty()) {
             throw new DocumentProcessingException("Uploaded file is empty");
         }
-        if (file.getSize() > 50 * 1024 * 1024L) {
-            throw new DocumentProcessingException("File exceeds 50MB limit");
+        if (file.getSize() > MAX_FILE_BYTES) {
+            throw new DocumentProcessingException("File exceeds the 50 MB limit");
         }
-        String contentType = file.getContentType();
-        if (contentType == null || !ALLOWED_TYPES.contains(contentType)) {
-            throw new DocumentProcessingException(
-                    "Unsupported file type: " + contentType
-                            + ". Allowed: PDF, DOCX, TXT, MD");
-        }
+        FileType.fromFilename(file.getOriginalFilename()); // throws with the supported list
     }
 }

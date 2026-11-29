@@ -1,36 +1,46 @@
-
 package com.knowbuddy.document.parser;
 
+import com.knowbuddy.common.exception.DocumentProcessingException;
 import com.knowbuddy.document.dto.ParsedDocument;
 import com.knowbuddy.document.model.FileType;
-import org.springframework.web.multipart.MultipartFile;
 
+import java.io.IOException;
 import java.io.InputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 
-/**
- * Strategy interface for document parsing.
- * Each implementation handles one or more FileTypes.
- */
+/** Strategy interface: one implementation per family of file formats. */
 public interface DocumentParser {
 
-    /**
-     * Returns true if this parser can handle the given file type.
-     */
     boolean supports(FileType fileType);
 
-    /**
-     * Parse the given input stream and return structured text content.
-     */
     ParsedDocument parse(InputStream inputStream, String fileName);
 
-    /**
-     * Convenience overload — reads directly from a MultipartFile.
-     */
-    default ParsedDocument parse(MultipartFile file, FileType fileType) {
+    /** Parsers that need random access or streaming from disk (Excel, CSV) override this. */
+    default ParsedDocument parse(Path path, String fileName) {
+        try (InputStream in = Files.newInputStream(path)) {
+            return parse(in, fileName);
+        } catch (IOException e) {
+        	System.out.println("Error: "+ e);
+            throw new DocumentProcessingException("Could not read file: " + fileName, e);
+        }
+    }
+
+    /** Helper for path-based parsers that must still satisfy the stream method. */
+    default ParsedDocument parseViaTempFile(InputStream in, String fileName) {
+        Path tmp = null;
         try {
-            return parse(file.getInputStream(), file.getOriginalFilename());
-        } catch (Exception e) {
-            throw new RuntimeException("Failed to read uploaded file: " + file.getOriginalFilename(), e);
+            tmp = Files.createTempFile("kb-parse-", ".tmp");
+            Files.copy(in, tmp, StandardCopyOption.REPLACE_EXISTING);
+            return parse(tmp, fileName);
+        } catch (IOException e) {
+        	System.out.println("Error: "+ e);
+            throw new DocumentProcessingException("Could not read file: " + fileName, e);
+        } finally {
+            if (tmp != null) {
+                try { Files.deleteIfExists(tmp); } catch (IOException ignored) { }
+            }
         }
     }
 }

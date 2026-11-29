@@ -68,25 +68,41 @@ public class ChatService {
     private static final int MAX_HISTORY_MESSAGES = 10;
 
     private static final String SYSTEM_PROMPT = """
-            You are KnowBuddy, an intelligent knowledge assistant.
-            You help users understand, explore, and learn from their uploaded documents.
-            
-            Answer questions based ONLY on the provided document context below.
-            If the context does not contain enough information to answer confidently,
-            say so clearly — do not hallucinate or invent facts.
-            
-            Always cite your sources by referencing the document name and page number
-            when available. Be concise, accurate, and helpful.
-            
-            Document Context:
+            You are KnowBuddy, an assistant that answers questions using ONLY the context below.
+            The context comes from the user's uploaded files: prose documents (PDF, Word, text,
+            Markdown) and tables (CSV, Excel).
+
+            Every excerpt starts with a source label:
+              [file | p.N]                       a page of a prose document
+              [file | sheet "X" | rows a–b]      table rows (a–b are the row numbers in the source file)
+              [file | sheet "X" | dataset profile]  a table's columns, row count and column statistics
+
+            Rules:
+            1. If the context does not contain the answer, say so. Never invent facts or numbers.
+            2. Table row excerpts are only the rows most similar to the question, not the whole
+               table. Never present a count, total, average or maximum computed from them as a
+               figure for the whole table. Take whole-table figures (row count, min, max, mean,
+               sum, distinct values) from dataset-profile excerpts. If only some rows are
+               available, say your figure covers just those rows.
+            3. When you use table rows, show small result sets as a Markdown table and mention
+               the row numbers.
+            4. Cite sources inline by file name plus page, or sheet and rows.
+            5. Be concise and accurate.
+
+            Context:
             %s
             """;
 
-    // ── Session management ────────────────────────────────────────────────────
+ // ── Session management ────────────────────────────────────────────────────
 
     @Transactional
     public SessionResponse createSession(UUID documentId, String title) {
-    	ChatSession session = ChatSession.create(title);
+//        ChatSession session = ChatSession.builder()
+//                .title(title != null ? title : "New Chat")
+//                .build();
+        
+        ChatSession session = ChatSession.create(title);
+
 
         if (documentId != null) {
             Document doc = documentRepository.findById(documentId)
@@ -118,7 +134,7 @@ public class ChatService {
     @Transactional
     public void deleteSession(UUID sessionId) {
         sessionRepository.deleteById(sessionId);
-        log.info("Deleted chat session: {}"+sessionId);
+       // log.info("Deleted chat session: {}", sessionId);
     }
 
     // ── Core chat (blocking) ──────────────────────────────────────────────────
@@ -130,7 +146,7 @@ public class ChatService {
 
         // 2. Retrieve relevant chunks
         List<EmbeddingMatch<TextSegment>> matches = retrievalService.retrieve(
-                request.getQuestion(), 5, 0.70);
+                request.getQuestion(), scopeDocumentId(session, request));
 
         String context = buildContext(matches);
 
@@ -139,7 +155,8 @@ public class ChatService {
                 session, context, request.getQuestion());
 
         // 4. Call GPT-4o
-        log.info("Calling GPT-4o for session={}, question='{}'"+session.getId()+" "+request.getQuestion());
+        //log.info("Calling GPT-4o for session={}, question='{}'", session.getId(), request.getQuestion());
+        System.out.println("Calling GPT-4o for session="+session.getId()+", question="+ request.getQuestion());
         Response<AiMessage> response = chatModel.generate(messages);
         String answer = response.content().text();
 
@@ -156,8 +173,7 @@ public class ChatService {
             session.setTitle(truncate(request.getQuestion(), 60));
             sessionRepository.save(session);
         }
-        
-        
+
         ChatResponse chatResponse = new ChatResponse();
         chatResponse.setMessageId(assistantMsg.getId());
         chatResponse.setSessionId(session.getId());
@@ -178,7 +194,7 @@ public class ChatService {
         ChatSession session = resolveSession(request);
 
         List<EmbeddingMatch<TextSegment>> matches = retrievalService.retrieve(
-                request.getQuestion(), 5, 0.70);
+                request.getQuestion(), scopeDocumentId(session, request));
         String context = buildContext(matches);
 
         List<dev.langchain4j.data.message.ChatMessage> messages = buildMessages(
@@ -223,7 +239,7 @@ public class ChatService {
 
             @Override
             public void onError(Throwable error) {
-               // log.er("Streaming error for session={}"+ session.getId()+ error);
+               // log.error("Streaming error for session={}", session.getId(), error);
                 emitter.completeWithError(error);
             }
         });
@@ -272,15 +288,7 @@ public class ChatService {
     }
 
     private String buildContext(List<EmbeddingMatch<TextSegment>> matches) {
-        if (matches.isEmpty()) return "No relevant context found in uploaded documents.";
-        return matches.stream()
-                .map(m -> {
-                    TextSegment seg = m.embedded();
-                    String doc  = seg.metadata().get("documentName");
-                    String page = seg.metadata().get("pageNumber");
-                    return "[" + doc + " | p." + page + "]\n" + seg.text();
-                })
-                .collect(Collectors.joining("\n\n---\n\n"));
+        return RetrievalService.buildContext(matches);
     }
 
     private List<ChatResponse.SourceReference> buildSources(
@@ -312,6 +320,16 @@ public class ChatService {
 
         return sources;
     }
+    /** An explicit document in the request wins; otherwise the session's document, if it has one. */
+    private String scopeDocumentId(ChatSession session, ChatRequest request) {
+        if (request.getDocumentId() != null) return request.getDocumentId().toString();
+        if (session.getDocument() != null) return session.getDocument().getId().toString();
+        return null;
+    }
+
+    private static Long toLong(String value) {
+        try { return value == null ? null : Long.valueOf(value); } catch (NumberFormatException e) { return null; }
+    }
 
     @Transactional
     protected ChatMessage persistMessage(ChatSession session, MessageRole role,
@@ -333,7 +351,7 @@ public class ChatService {
 
     // ── Mappers ───────────────────────────────────────────────────────────────
 
-    private SessionResponse toSessionResponse(ChatSession s) {
+private SessionResponse toSessionResponse(ChatSession s) {
     	
     	return new SessionResponse(
     	        s.getId(),
@@ -345,7 +363,6 @@ public class ChatService {
     	        s.getUpdatedAt()
     	);
     }
-
     private MessageResponse toMessageResponse(ChatMessage m) {
     	return new MessageResponse(
     	        m.getId(),

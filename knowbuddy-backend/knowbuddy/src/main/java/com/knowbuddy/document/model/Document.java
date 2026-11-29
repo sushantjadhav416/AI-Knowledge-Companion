@@ -45,6 +45,10 @@ public class Document {
     @Builder.Default
     private Integer chunkCount = 0;
 
+    /** Why processing failed, or a note such as "only the first 50,000 rows were indexed". */
+    @Column(name = "status_message", length = 1000)
+    private String statusMessage;
+
     @Column(name = "summary", columnDefinition = "TEXT")
     private String summary;
 
@@ -59,6 +63,8 @@ public class Document {
     @UpdateTimestamp
     @Column(name = "updated_at")
     private Instant updatedAt;
+    
+    
 
     public UUID getId() {
 		return id;
@@ -116,6 +122,14 @@ public class Document {
 		this.chunkCount = chunkCount;
 	}
 
+	public String getStatusMessage() {
+		return statusMessage;
+	}
+
+	public void setStatusMessage(String statusMessage) {
+		this.statusMessage = statusMessage;
+	}
+
 	public String getSummary() {
 		return summary;
 	}
@@ -161,4 +175,6 @@ public class Document {
     public void markProcessing() {
         this.status = DocumentStatus.PROCESSING;
     }
+    
+    
 }

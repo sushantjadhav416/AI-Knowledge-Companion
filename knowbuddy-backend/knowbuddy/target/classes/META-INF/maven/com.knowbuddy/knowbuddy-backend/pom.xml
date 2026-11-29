@@ -49,6 +49,14 @@
             <artifactId>spring-boot-configuration-processor</artifactId>
             <optional>true</optional>
         </dependency>
+        <!-- Add inside <dependencies>. Apache POI (poi-ooxml) is already in your pom and is used for Excel. -->
+         <dependency>
+            <groupId>org.apache.commons</groupId>
+            <artifactId>commons-csv</artifactId>
+            <version>1.10.0</version>
+         </dependency>
+         
+         
 
         <!-- ===== Database ===== -->
         <dependency>
@@ -107,6 +115,8 @@
             <artifactId>poi-ooxml</artifactId>
             <version>5.2.5</version>
         </dependency>
+        
+        
 
         <!-- ===== Utilities ===== -->
         <dependency>
@@ -115,6 +125,7 @@
             <version>${lombok.version}</version>
             <optional>true</optional>
         </dependency>
+        
         <dependency>
             <groupId>org.mapstruct</groupId>
             <artifactId>mapstruct</artifactId>

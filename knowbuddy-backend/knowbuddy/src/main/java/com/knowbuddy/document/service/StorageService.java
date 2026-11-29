@@ -1,15 +1,21 @@
 package com.knowbuddy.document.service;
 
-import jakarta.annotation.PostConstruct;
-import lombok.extern.slf4j.Slf4j;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.nio.file.StandardCopyOption;
+import java.util.UUID;
+
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
-import java.io.IOException;
-import java.io.InputStream;
-import java.nio.file.*;
-import java.util.UUID;
+import com.knowbuddy.common.exception.DocumentProcessingException;
+
+import jakarta.annotation.PostConstruct;
+import lombok.extern.slf4j.Slf4j;
 
 /**
  * Local disk-based file storage service.
@@ -120,6 +126,18 @@ public class StorageService {
         Path resolved = rootLocation.resolve(storageKey).normalize();
         if (!resolved.startsWith(rootLocation)) {
             throw new RuntimeException("Path traversal attempt detected: " + storageKey);
+        }
+        return resolved;
+    }
+    /** Absolute path of a stored file. Fails with a clear message instead of handing back the upload root. */
+    public Path resolveFile(String storageKey) {
+        if (storageKey == null || storageKey.isBlank()) {
+            throw new DocumentProcessingException(
+                    "The file was not stored (empty storage key), so it cannot be processed. Please upload it again.");
+        }
+        Path resolved = resolveAndValidate(storageKey);
+        if (!Files.isRegularFile(resolved)) {
+            throw new DocumentProcessingException("Stored file not found on disk: " + storageKey);
         }
         return resolved;
     }

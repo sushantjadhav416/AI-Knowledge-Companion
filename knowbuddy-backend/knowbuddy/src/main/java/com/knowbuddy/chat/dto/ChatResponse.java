@@ -21,10 +21,16 @@ public class ChatResponse {
     @Data
     @Builder
     public static class SourceReference {
-        private String documentId;
+    	private String documentId;
         private String documentName;
         private String pageNumber;
         private double score;
+        /** TEXT, TABLE_ROWS or TABLE_PROFILE (null for chunks ingested before multi-source support) */
+        private String sourceType;
+        private String sheetName;
+        private Long rowStart;
+        private Long rowEnd;
+        
 		public String getDocumentId() {
 			return documentId;
 		}
@@ -48,6 +54,30 @@ public class ChatResponse {
 		}
 		public void setScore(double score) {
 			this.score = score;
+		}
+		public String getSourceType() {
+			return sourceType;
+		}
+		public void setSourceType(String sourceType) {
+			this.sourceType = sourceType;
+		}
+		public String getSheetName() {
+			return sheetName;
+		}
+		public void setSheetName(String sheetName) {
+			this.sheetName = sheetName;
+		}
+		public Long getRowStart() {
+			return rowStart;
+		}
+		public void setRowStart(Long rowStart) {
+			this.rowStart = rowStart;
+		}
+		public Long getRowEnd() {
+			return rowEnd;
+		}
+		public void setRowEnd(Long rowEnd) {
+			this.rowEnd = rowEnd;
 		}
         
         
