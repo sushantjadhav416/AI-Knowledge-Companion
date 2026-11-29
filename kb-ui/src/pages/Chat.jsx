@@ -14,6 +14,7 @@ import PageLoader from '../components/common/PageLoader'
 import EmptyState from '../components/common/EmptyState'
 import { useCreateSession, useSessionHistory, useStreamingChat } from '../hooks/useChat'
 import { useDocuments } from '../hooks/useDocuments'
+import useChatPreferences from '../hooks/useChatPreferences'
 import chatService from '../api/chatService'
 
 export default function Chat() {
@@ -23,6 +24,7 @@ export default function Chat() {
   const { data: documents = [] } = useDocuments()
   const { mutateAsync: createSession } = useCreateSession()
   const { startStream, cancelStream, streamingText, isStreaming } = useStreamingChat()
+  const { preferences, updatePreference, removePreference } = useChatPreferences()
 
   const [activeSession, setActiveSession]  = useState(null)
   const [messages, setMessages]            = useState([])
@@ -40,6 +42,7 @@ export default function Chat() {
   // Load history when session changes
   async function loadHistory(session) {
     setActiveSession(session)
+    setScopeDocId(preferences[session.id]?.documentId ?? session.documentId ?? '')
     setLoading(true)
     try {
       const res = await chatService.getHistory(session.id)
@@ -52,12 +55,28 @@ export default function Chat() {
   }
 
   // New session
-  async function handleNewSession() {
-    const docId = searchParams.get('documentId') || scopeDocId || undefined
+  async function handleNewSession(initialDocumentId) {
+    const docId = initialDocumentId || searchParams.get('documentId') || scopeDocId || undefined
     const res = await createSession({ documentId: docId, title: 'New Chat' })
     const session = res.data.data
+    if (docId) updatePreference(session.id, { documentId: docId })
     setActiveSession(session)
+    setScopeDocId(docId || '')
     setMessages([])
+  }
+
+  function handleDeleteSession(sessionId) {
+    removePreference(sessionId)
+    if (activeSession?.id !== sessionId) return
+    cancelStream()
+    setActiveSession(null)
+    setMessages([])
+    setScopeDocId('')
+  }
+
+  function handleScopeChange(documentId) {
+    setScopeDocId(documentId)
+    if (activeSession) updatePreference(activeSession.id, { documentId })
   }
 
   // Auto-create session if ?documentId= param present and no session active
@@ -65,7 +84,7 @@ export default function Chat() {
     const docId = searchParams.get('documentId')
     if (docId && !activeSession) {
       setScopeDocId(docId)
-      handleNewSession()
+      handleNewSession(docId)
     }
   }, [])
 
@@ -101,6 +120,9 @@ export default function Chat() {
         activeSessionId={activeSession?.id}
         onSelect={loadHistory}
         onNew={handleNewSession}
+        preferences={preferences}
+        onUpdatePreference={updatePreference}
+        onDeleted={handleDeleteSession}
       />
 
       {/* Main chat area */}
@@ -122,7 +144,7 @@ export default function Chat() {
             <InputLabel>Scope to document</InputLabel>
             <Select
               value={scopeDocId}
-              onChange={e => setScopeDocId(e.target.value)}
+              onChange={e => handleScopeChange(e.target.value)}
               label="Scope to document"
               sx={{ borderRadius: 2, fontSize: '0.8125rem' }}
             >
@@ -142,7 +164,7 @@ export default function Chat() {
             icon="💬"
             title="Start a conversation"
             description="Select an existing chat from the sidebar or start a new one."
-            action={handleNewSession}
+            action={() => handleNewSession()}
             actionLabel="New Chat"
           />
         ) : loading ? (

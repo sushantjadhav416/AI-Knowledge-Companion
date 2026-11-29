@@ -31,6 +31,10 @@ export default function Library() {
 
   // Docs that are still processing — keep polling
   const processingDocs = docs.filter(d => d.status === 'UPLOADING' || d.status === 'PROCESSING')
+  const activePollIds = [...new Set([
+    ...pollingIds,
+    ...processingDocs.map(doc => doc.id),
+  ])]
 
   function handleUploadSuccess(doc) {
     setPollingIds(prev => [...new Set([...prev, doc.documentId])])
@@ -71,16 +75,17 @@ export default function Library() {
 
       <Box sx={{ flexGrow: 1, overflowY: 'auto', px: 3, py: 2.5 }}>
 
-        {/* Active ingestion pollers (invisible) */}
-        {pollingIds.map(id => (
+        {/* One ingestion poller per document, whether newly uploaded or already listed */}
+        {activePollIds.map(id => (
           <IngestionPoller key={id} documentId={id}
-            onReady={handleReady} onFailed={handleReady} />
-        ))}
-
-        {/* Processing banner for docs already in list */}
-        {processingDocs.map(d => (
-          <IngestionPoller key={d.id} documentId={d.id}
-            onReady={() => refetch()} onFailed={() => refetch()} />
+            onReady={(doc) => {
+              handleReady(doc)
+              refetch()
+            }}
+            onFailed={(doc) => {
+              handleReady(doc)
+              refetch()
+            }} />
         ))}
 
         {/* Search + filter bar */}
