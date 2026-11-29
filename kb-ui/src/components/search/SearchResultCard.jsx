@@ -5,6 +5,7 @@ import {
 } from '@mui/material'
 import { ExpandMore, ExpandLess, OpenInNew, Article } from '@mui/icons-material'
 import { useNavigate } from 'react-router-dom'
+import { formatSourceLocation } from '../../utils'
 
 export default function SearchResultCard({ result, index }) {
   const [expanded, setExpanded] = useState(index === 0)
@@ -36,7 +37,7 @@ export default function SearchResultCard({ result, index }) {
             {result.documentName}
           </Typography>
           <Typography variant="caption" color="text.secondary">
-            Page {result.pageNumber} · Chunk #{result.chunkIndex}
+            {formatSourceLocation(result) || `Chunk #${result.chunkIndex}`}
           </Typography>
         </Box>
 

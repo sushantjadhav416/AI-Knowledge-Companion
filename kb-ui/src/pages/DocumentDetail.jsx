@@ -10,6 +10,7 @@ import {
 import { useState } from 'react'
 import TopBar from '../components/layout/TopBar'
 import StatusBadge from '../components/common/StatusBadge'
+import FileTypeBadge from '../components/common/FileTypeBadge'
 import PageLoader from '../components/common/PageLoader'
 import SummaryPanel from '../components/intelligence/SummaryPanel'
 import TagEditor from '../components/intelligence/TagEditor'
@@ -78,6 +79,7 @@ export default function DocumentDetail() {
               <Typography variant="h4" sx={{ mb: 0.5 }}>{doc.originalName}</Typography>
               <Stack direction="row" spacing={2} flexWrap="wrap" useFlexGap>
                 <StatusBadge status={doc.status} />
+                <FileTypeBadge fileType={doc.fileType} />
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
                   <LayersOutlined sx={{ fontSize: 14, color: 'text.disabled' }} />
                   <Typography variant="caption" color="text.secondary">
@@ -99,12 +101,16 @@ export default function DocumentDetail() {
         {doc.status !== 'READY' && (
           <Alert severity={doc.status === 'FAILED' ? 'error' : 'info'} sx={{ mb: 3, borderRadius: 2 }}>
             {doc.status === 'FAILED'
-              ? 'Processing failed. Please delete and re-upload this document.'
+              ? `Processing failed${doc.statusMessage ? ': ' + doc.statusMessage : '.'} Fix the file, delete this entry and upload it again.`
               : 'Document is still being processed. Intelligence features will be available once ready.'}
           </Alert>
         )}
 
         {/* Tabs */}
+        {doc.status === 'READY' && doc.statusMessage && (
+          <Alert severity="warning" sx={{ mb: 3, borderRadius: 2 }}>{doc.statusMessage}</Alert>
+        )}
+
         <Tabs value={tab} onChange={(_, v) => setTab(v)}
           sx={{ mb: 0, borderBottom: '1px solid', borderColor: 'divider' }}>
           <Tab label="Overview" sx={{ fontWeight: 500, fontSize: '0.875rem' }} />

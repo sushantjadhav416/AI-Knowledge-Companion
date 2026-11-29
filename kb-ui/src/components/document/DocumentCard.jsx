@@ -9,6 +9,7 @@ import {
   LayersOutlined, ChatOutlined,
 } from '@mui/icons-material'
 import StatusBadge from '../common/StatusBadge'
+import FileTypeBadge from '../common/FileTypeBadge'
 import ConfirmDialog from '../common/ConfirmDialog'
 import { useDeleteDocument } from '../../hooks/useDocuments'
 import { getFileTypeIcon, formatFileSize, formatDate, truncate } from '../../utils'
@@ -72,7 +73,10 @@ export default function DocumentCard({ doc }) {
 
           <CardContent sx={{ pt: 0, pb: '12px !important', width: '100%' }}>
             <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 1 }}>
-              <StatusBadge status={doc.status} />
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
+                <StatusBadge status={doc.status} />
+                <FileTypeBadge fileType={doc.fileType} />
+              </Box>
               {doc.status === 'READY' && (
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
                   <LayersOutlined sx={{ fontSize: 14, color: 'text.disabled' }} />
@@ -82,6 +86,24 @@ export default function DocumentCard({ doc }) {
                 </Box>
               )}
             </Box>
+
+            {/* Why it failed, or a note such as "only the first 50,000 rows were indexed" */}
+            {doc.statusMessage && (
+              <Typography
+                variant="caption"
+                title={doc.statusMessage}
+                sx={{
+                  mt: 1,
+                  color: doc.status === 'FAILED' ? 'error.main' : 'warning.dark',
+                  overflow: 'hidden',
+                  display: '-webkit-box',
+                  WebkitLineClamp: 2,
+                  WebkitBoxOrient: 'vertical',
+                }}
+              >
+                {doc.statusMessage}
+              </Typography>
+            )}
 
             {/* Tags */}
             {doc.tags?.length > 0 && (

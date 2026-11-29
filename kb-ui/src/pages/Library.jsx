@@ -11,14 +11,21 @@ import UploadZone from '../components/document/UploadZone'
 import IngestionPoller from '../components/document/IngestionPoller'
 import EmptyState from '../components/common/EmptyState'
 import { useDocuments } from '../hooks/useDocuments'
+import { getFileTypeMeta } from '../utils'
 
 const STATUS_FILTERS = ['ALL', 'READY', 'PROCESSING', 'FAILED']
+const TYPE_FILTERS = [
+  { key: 'ALL',   label: 'All types' },
+  { key: 'DOC',   label: 'Documents' },
+  { key: 'SHEET', label: 'Spreadsheets' },
+]
 
 export default function Library() {
   const { data: docs = [], isLoading, isError, refetch } = useDocuments()
 
   const [searchTerm, setSearchTerm]       = useState('')
   const [statusFilter, setStatusFilter]   = useState('ALL')
+  const [typeFilter, setTypeFilter]       = useState('ALL')
   const [uploadDrawer, setUploadDrawer]   = useState(false)
   const [pollingIds, setPollingIds]       = useState([])
 
@@ -27,7 +34,7 @@ export default function Library() {
 
   function handleUploadSuccess(doc) {
     setPollingIds(prev => [...new Set([...prev, doc.documentId])])
-    setUploadDrawer(false)
+    // the drawer stays open so a multi-file upload queue remains visible
   }
 
   function handleReady(doc) {
@@ -37,10 +44,11 @@ export default function Library() {
   // Filter
   const filtered = docs.filter(doc => {
     const matchStatus = statusFilter === 'ALL' || doc.status === statusFilter
+    const matchType = typeFilter === 'ALL' || getFileTypeMeta(doc.fileType).group === typeFilter
     const matchSearch = !searchTerm
       || doc.originalName.toLowerCase().includes(searchTerm.toLowerCase())
       || doc.tags?.some(t => t.toLowerCase().includes(searchTerm.toLowerCase()))
-    return matchStatus && matchSearch
+    return matchStatus && matchType && matchSearch
   })
 
   // All unique tags for filter chips
@@ -99,6 +107,19 @@ export default function Library() {
             }}
           />
 
+          {/* File type filter chips */}
+          <Stack direction="row" spacing={0.75}>
+            {TYPE_FILTERS.map(t => (
+              <Chip key={t.key} label={t.label}
+                onClick={() => setTypeFilter(t.key)}
+                variant={typeFilter === t.key ? 'filled' : 'outlined'}
+                color={typeFilter === t.key ? 'secondary' : 'default'}
+                size="small"
+                sx={{ fontWeight: 500, fontSize: '0.72rem' }}
+              />
+            ))}
+          </Stack>
+
           {/* Status filter chips */}
           <Stack direction="row" spacing={0.75}>
             {STATUS_FILTERS.map(s => (
@@ -140,13 +161,13 @@ export default function Library() {
         {!isLoading && filtered.length === 0 && (
           <EmptyState
             icon="📚"
-            title={searchTerm || statusFilter !== 'ALL' ? 'No results found' : 'No documents yet'}
+            title={searchTerm || statusFilter !== 'ALL' || typeFilter !== 'ALL' ? 'No results found' : 'No documents yet'}
             description={
-              searchTerm || statusFilter !== 'ALL'
+              searchTerm || statusFilter !== 'ALL' || typeFilter !== 'ALL'
                 ? 'Try a different search term or filter.'
                 : 'Upload your first PDF, DOCX, TXT, or Markdown file to get started.'
             }
-            action={searchTerm || statusFilter !== 'ALL' ? null : () => setUploadDrawer(true)}
+            action={searchTerm || statusFilter !== 'ALL' || typeFilter !== 'ALL' ? null : () => setUploadDrawer(true)}
             actionLabel="Upload your first document"
           />
         )}
@@ -174,7 +195,7 @@ export default function Library() {
         </Box>
         <Divider sx={{ mb: 2.5 }} />
         <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-          Your document will be parsed, chunked, and embedded automatically. You can chat with it once processing is complete.
+          Each file is parsed for its format (documents by page, spreadsheets by row), embedded and indexed in the background. You can chat with it as soon as its status shows Ready.
         </Typography>
         <UploadZone onSuccess={handleUploadSuccess} />
       </Drawer>

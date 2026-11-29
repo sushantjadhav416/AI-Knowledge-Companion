@@ -2,18 +2,18 @@ import { useState, useEffect, useRef, useCallback } from 'react'
 import { useSearchParams, useNavigate } from 'react-router-dom'
 import {
   Box, Typography, Select, MenuItem, FormControl,
-  InputLabel, Divider, Alert, Button,
+  InputLabel, Paper, Divider, Alert, CircularProgress,
+  Button, Chip,
 } from '@mui/material'
-import { ChatOutlined, AutoAwesome, ForumOutlined, SchoolOutlined, WorkOutline } from '@mui/icons-material'
+import { ChatOutlined, LibraryBooks } from '@mui/icons-material'
 import SessionList from '../components/chat/SessionList'
 import MessageBubble from '../components/chat/MessageBubble'
 import StreamingBubble from '../components/chat/StreamingBubble'
 import ChatInput from '../components/chat/ChatInput'
 import PageLoader from '../components/common/PageLoader'
 import EmptyState from '../components/common/EmptyState'
-import { useCreateSession, useStreamingChat } from '../hooks/useChat'
+import { useCreateSession, useSessionHistory, useStreamingChat } from '../hooks/useChat'
 import { useDocuments } from '../hooks/useDocuments'
-import useChatPreferences from '../hooks/useChatPreferences'
 import chatService from '../api/chatService'
 
 export default function Chat() {
@@ -23,11 +23,11 @@ export default function Chat() {
   const { data: documents = [] } = useDocuments()
   const { mutateAsync: createSession } = useCreateSession()
   const { startStream, cancelStream, streamingText, isStreaming } = useStreamingChat()
-  const { preferences, updatePreference, removePreference } = useChatPreferences()
 
   const [activeSession, setActiveSession]  = useState(null)
   const [messages, setMessages]            = useState([])
   const [scopeDocId, setScopeDocId]        = useState('')
+  const [pendingSources, setPendingSources] = useState([])
   const [loading, setLoading]              = useState(false)
 
   const bottomRef = useRef(null)
@@ -40,7 +40,6 @@ export default function Chat() {
   // Load history when session changes
   async function loadHistory(session) {
     setActiveSession(session)
-    setScopeDocId(preferences[session.id]?.documentId ?? session.documentId ?? '')
     setLoading(true)
     try {
       const res = await chatService.getHistory(session.id)
@@ -53,28 +52,12 @@ export default function Chat() {
   }
 
   // New session
-  async function handleNewSession(initialDocumentId) {
-    const docId = initialDocumentId || scopeDocId || undefined
+  async function handleNewSession() {
+    const docId = searchParams.get('documentId') || scopeDocId || undefined
     const res = await createSession({ documentId: docId, title: 'New Chat' })
     const session = res.data.data
-    if (docId) updatePreference(session.id, { documentId: docId })
     setActiveSession(session)
-    setScopeDocId(docId || '')
     setMessages([])
-  }
-
-  function handleDeleteSession(sessionId) {
-    removePreference(sessionId)
-    if (activeSession?.id !== sessionId) return
-    cancelStream()
-    setActiveSession(null)
-    setMessages([])
-    setScopeDocId('')
-  }
-
-  function handleScopeChange(documentId) {
-    setScopeDocId(documentId)
-    if (activeSession) updatePreference(activeSession.id, { documentId })
   }
 
   // Auto-create session if ?documentId= param present and no session active
@@ -82,7 +65,7 @@ export default function Chat() {
     const docId = searchParams.get('documentId')
     if (docId && !activeSession) {
       setScopeDocId(docId)
-      handleNewSession(docId)
+      handleNewSession()
     }
   }, [])
 
@@ -93,13 +76,15 @@ export default function Chat() {
     // Optimistically add user message
     const userMsg = { id: Date.now(), role: 'USER', content: question, createdAt: new Date().toISOString() }
     setMessages(prev => [...prev, userMsg])
+    setPendingSources([])
+
     startStream(
       { question, sessionId: activeSession.id, documentId: scopeDocId || undefined },
       // onComplete — add final assistant message
       (fullAnswer, sources) => {
         const assistantMsg = {
           id: Date.now() + 1, role: 'ASSISTANT',
-          content: fullAnswer, sources, createdAt: new Date().toISOString(),
+          content: fullAnswer, sources: sources ?? [], createdAt: new Date().toISOString(),
         }
         setMessages(prev => [...prev, assistantMsg])
       }
@@ -107,16 +92,6 @@ export default function Chat() {
   }, [activeSession, scopeDocId, startStream])
 
   const readyDocs = documents.filter(d => d.status === 'READY')
-  const activePreferences = activeSession ? preferences[activeSession.id] ?? {} : {}
-  const chatIcons = {
-    chat: ChatOutlined,
-    forum: ForumOutlined,
-    ideas: AutoAwesome,
-    study: SchoolOutlined,
-    work: WorkOutline,
-  }
-  const ActiveChatIcon = chatIcons[activePreferences.icon] ?? ChatOutlined
-  const activeColor = activePreferences.color ?? 'primary.main'
 
   return (
     <Box sx={{ height: '100%', display: 'flex', overflow: 'hidden' }}>
@@ -126,9 +101,6 @@ export default function Chat() {
         activeSessionId={activeSession?.id}
         onSelect={loadHistory}
         onNew={handleNewSession}
-        preferences={preferences}
-        onUpdatePreference={updatePreference}
-        onDeleted={handleDeleteSession}
       />
 
       {/* Main chat area */}
@@ -140,9 +112,9 @@ export default function Chat() {
           bgcolor: 'background.paper', display: 'flex', alignItems: 'center', gap: 2,
           minHeight: 56,
         }}>
-          <ActiveChatIcon sx={{ color: activeColor }} />
+          <ChatOutlined sx={{ color: 'primary.main' }} />
           <Typography variant="h5" sx={{ flex: 1 }}>
-            {activePreferences.title || activeSession?.title || 'Chat'}
+            {activeSession?.title || 'Chat'}
           </Typography>
 
           {/* Document scope selector */}
@@ -150,7 +122,7 @@ export default function Chat() {
             <InputLabel>Scope to document</InputLabel>
             <Select
               value={scopeDocId}
-              onChange={e => handleScopeChange(e.target.value)}
+              onChange={e => setScopeDocId(e.target.value)}
               label="Scope to document"
               sx={{ borderRadius: 2, fontSize: '0.8125rem' }}
             >
@@ -170,7 +142,7 @@ export default function Chat() {
             icon="💬"
             title="Start a conversation"
             description="Select an existing chat from the sidebar or start a new one."
-            action={() => handleNewSession()}
+            action={handleNewSession}
             actionLabel="New Chat"
           />
         ) : loading ? (
@@ -204,7 +176,7 @@ export default function Chat() {
               <MessageBubble
                 key={msg.id || i}
                 message={msg}
-                sources={msg.role === 'ASSISTANT' ? msg.sources ?? [] : []}
+                sources={msg.role === 'ASSISTANT' ? (msg.sources ?? []) : []}
               />
             ))}
 
