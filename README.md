@@ -81,7 +81,7 @@ It handles both prose (PDF, Word, text, Markdown) and tables (CSV, Excel), and t
   [![KnowBuddy demo](docs/screenshots/video-thumbnail.png)](https://youtu.be/<your-video-id>)
 -->
 
-https://github.com/user-attachments/assets/REPLACE-WITH-YOUR-VIDEO-ID
+https://github.com/sushantjadhav416/AI-Knowledge-Companion/blob/main/KnowBuddy%20%E2%80%93%20AI%20Knowledge%20Companion.mp4
 
 *A 60-second tour: upload a PDF and a spreadsheet → watch them process → ask a question → open the cited sources → generate flashcards.*
 
