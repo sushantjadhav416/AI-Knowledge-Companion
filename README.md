@@ -776,4 +776,4 @@ Distributed under the MIT License. See [`LICENSE`](LICENSE) for details.
 
 Built with [Spring Boot](https://spring.io/projects/spring-boot), [LangChain4j](https://github.com/langchain4j/langchain4j), [OpenAI](https://openai.com), [DataStax Astra](https://astra.datastax.com), [React](https://react.dev) and [Material UI](https://mui.com).
 
-**Maintainer:** [@your-username](https://github.com/your-username) · Questions and ideas are welcome in [Issues](https://github.com/your-username/knowbuddy/issues).
+**Maintainer:** [@your-username](https://github.com/sushantjadhav416) · Questions and ideas are welcome in [Issues](https://github.com/sushantjadhav416/knowbuddy/issues).
